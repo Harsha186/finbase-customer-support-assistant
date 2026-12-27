@@ -1,5 +1,6 @@
 import os
 import re
+import time
 import fitz  # PyMuPDF
 import chromadb
 from dotenv import load_dotenv
@@ -21,11 +22,20 @@ CATEGORY_MAP = {
 }
 
 def clean_financial_text(text: str) -> str:
+    # 1. Fix corrupted Rupee symbols
     text = re.sub(r"■(\d)", r"₹\1", text)
     text = re.sub(r"\bn(\d[\d,]*)", r"₹\1", text)
+
+    # 2. Remove Table of Contents links
     text = re.sub(r"- \[Section \d+:.*?\]\(#section-\d+\)\n?", "", text)
+
+    # 3. Remove repetitive boilerplate Sections 7-20 (identical copies of Section 6/4)
+    text = re.sub(r"Section (?:[7-9]|1\d|20):.*?(?=Section 21:|Section 22:|Section 23:)", "", text, flags=re.DOTALL)
+
+    # 4. Truncate duplicate FAQs after Q010 (Q011-Q100 are exact duplicates)
     if "Q011:" in text:
         text = text.split("Q011:")[0]
+
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
@@ -36,10 +46,13 @@ def extract_section_heading(chunk_text: str, default_section: str) -> str:
 
 def embed_texts(client: genai.Client, texts: list[str]) -> list[list[float]]:
     embeddings = []
-    for i in range(0, len(texts), 100):
-        batch = texts[i:i+100]
+    batch_size = 25
+    for i in range(0, len(texts), batch_size):
+        batch = texts[i:i+batch_size]
         res = client.models.embed_content(model="gemini-embedding-001", contents=batch)
         embeddings.extend([e.values for e in res.embeddings])
+        if i + batch_size < len(texts):
+            time.sleep(1.5)  # Stay safely within free-tier rate limits
     return embeddings
 
 def run_ingestion():
@@ -54,7 +67,7 @@ def run_ingestion():
     collection = client.create_collection(name="finbase_kb", metadata={"hnsw:space": "cosine"})
 
     splitter = RecursiveCharacterTextSplitter(
-        chunk_size=750,
+        chunk_size=850,
         chunk_overlap=120,
         separators=["\nSection ", "\nQ0", "\n\n", "\n", " "]
     )
@@ -98,7 +111,7 @@ def run_ingestion():
             all_ids.append(f"chunk_{chunk_counter:04d}")
             chunk_counter += 1
 
-    print(f"Generating Gemini embeddings for {len(all_docs)} cleaned chunks...")
+    print(f"Generating Gemini embeddings for {len(all_docs)} deduplicated chunks...")
     embeddings = embed_texts(llm_client, all_docs)
 
     for i in range(0, len(all_docs), 500):
