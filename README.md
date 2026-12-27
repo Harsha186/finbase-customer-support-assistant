@@ -81,4 +81,4 @@ npm run dev
 - **GitHub Repository:  https://github.com/Harsha186/finbase-customer-support-assistant.git
 - **Frontend Live URL:  https://finbase-support-assistant.vercel.app
 - **Backend API URL:** https://finbase-support-api-7k1b.onrender.com
-- **5-Minute Walkthrough Video:** <PASTE_LOOM_OR_DRIVE_VIDEO_URL_HERE>
+- **5-Minute Walkthrough Video:https://www.loom.com/share/f0b83e3d79364adb8b29d56b970c122b
