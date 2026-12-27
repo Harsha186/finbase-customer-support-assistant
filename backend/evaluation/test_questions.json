@@ -1,0 +1,14 @@
+[
+  {"question": "What is the minimum FD deposit?", "expected_source": "sample_1.pdf", "expected_keywords": ["1,000"]},
+  {"question": "What is the FD interest rate for senior citizens for a 1-year tenure?", "expected_source": "sample_1.pdf", "expected_keywords": ["8.00%"]},
+  {"question": "What happens if I break my FD within 7 days?", "expected_source": "sample_1.pdf", "expected_keywords": ["zero interest", "7 days"]},
+  {"question": "When will a failed UPI transaction be reversed and what is the delay compensation?", "expected_source": "sample_2.pdf", "expected_keywords": ["T+2", "100"]},
+  {"question": "What is the UPI limit during the first 24 hours after resetting my PIN?", "expected_source": "sample_2.pdf", "expected_keywords": ["5,000", "24 hours"]},
+  {"question": "What are the annual fee and cashback benefits of the FinBase Neo credit card?", "expected_source": "sample_3.pdf", "expected_keywords": ["Zero", "1.0%"]},
+  {"question": "How is the credit card Minimum Amount Due calculated?", "expected_source": "sample_3.pdf", "expected_keywords": ["5%", "250"]},
+  {"question": "What is the savings account interest rate for a balance of ₹5,00,000?", "expected_source": "sample_4.pdf", "expected_keywords": ["3.50%", "6.00%"]},
+  {"question": "What is the foreclosure charge if I close my personal loan in 18 months?", "expected_source": "sample_5.pdf", "expected_keywords": ["3%", "18% GST"]},
+  {"question": "What documents are required for Video KYC?", "expected_source": "sample_6.pdf", "expected_keywords": ["PAN", "white sheet", "pen"]},
+  {"question": "What is my liability if I report electronic fraud within 3 calendar days?", "expected_source": "sample_6.pdf", "expected_keywords": ["Zero Liability"]},
+  {"question": "Does FinBase offer a 30-year home loan or Bitcoin trading?", "expected_source": "NONE", "expected_keywords": ["couldn't find", "not"]}
+]
