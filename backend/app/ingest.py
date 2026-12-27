@@ -2,8 +2,11 @@ import os
 import re
 import fitz  # PyMuPDF
 import chromadb
-from sentence_transformers import SentenceTransformer
+from dotenv import load_dotenv
+from google import genai
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+load_dotenv()
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 DB_DIR = os.path.join(os.path.dirname(__file__), "..", "vector_store")
@@ -18,18 +21,11 @@ CATEGORY_MAP = {
 }
 
 def clean_financial_text(text: str) -> str:
-    # 1. Fix corrupted Rupee symbols ('■1,000' or 'n1,00,000' -> '₹1,00,000')
     text = re.sub(r"■(\d)", r"₹\1", text)
     text = re.sub(r"\bn(\d[\d,]*)", r"₹\1", text)
-    
-    # 2. Remove repeated Table of Contents lines
     text = re.sub(r"- \[Section \d+:.*?\]\(#section-\d+\)\n?", "", text)
-    
-    # 3. Truncate after Q010 in the FAQ directory (Q011-Q100 are exact duplicates of Q001-Q010)
     if "Q011:" in text:
         text = text.split("Q011:")[0]
-        
-    # 4. Normalize whitespace while preserving paragraph breaks
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
@@ -38,12 +34,19 @@ def extract_section_heading(chunk_text: str, default_section: str) -> str:
     match = re.search(r"(Section \d+(?:\.\d+)?:\s*[^\n]+)", chunk_text)
     return match.group(1).strip() if match else default_section
 
+def embed_texts(client: genai.Client, texts: list[str]) -> list[list[float]]:
+    embeddings = []
+    for i in range(0, len(texts), 100):
+        batch = texts[i:i+100]
+        res = client.models.embed_content(model="gemini-embedding-001", contents=batch)
+        embeddings.extend([e.values for e in res.embeddings])
+    return embeddings
+
 def run_ingestion():
-    print("Loading embedding model (all-MiniLM-L6-v2)...")
-    embedder = SentenceTransformer("all-MiniLM-L6-v2")
-    
+    print("Initializing Gemini embedding client...")
+    llm_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+
     client = chromadb.PersistentClient(path=DB_DIR)
-    # Delete existing collection if re-running to avoid duplicates
     try:
         client.delete_collection("finbase_kb")
     except Exception:
@@ -62,17 +65,12 @@ def run_ingestion():
     for filename, category in CATEGORY_MAP.items():
         filepath = os.path.join(DATA_DIR, filename)
         if not os.path.exists(filepath):
-            print(f"WARNING: {filename} not found in {DATA_DIR}")
             continue
 
         doc = fitz.open(filepath)
         full_text = ""
-        page_map = []  # Track approximate character offsets to page numbers
-
         for page_num, page in enumerate(doc, start=1):
-            page_text = page.get_text("text")
-            start_idx = len(full_text)
-            full_text += f"\n[PAGE_{page_num}]\n" + page_text
+            full_text += f"\n[PAGE_{page_num}]\n" + page.get_text("text")
 
         cleaned = clean_financial_text(full_text)
         chunks = splitter.split_text(cleaned)
@@ -81,17 +79,15 @@ def run_ingestion():
         current_page = 1
 
         for chunk in chunks:
-            # Update page tracker if page marker is inside chunk
             page_matches = re.findall(r"\[PAGE_(\d+)\]", chunk)
             if page_matches:
                 current_page = int(page_matches[-1])
-            
+
             clean_chunk = re.sub(r"\[PAGE_\d+\]\n?", "", chunk).strip()
             if len(clean_chunk) < 40:
                 continue
 
             current_section = extract_section_heading(clean_chunk, current_section)
-
             all_docs.append(clean_chunk)
             all_metas.append({
                 "source": filename,
@@ -102,10 +98,9 @@ def run_ingestion():
             all_ids.append(f"chunk_{chunk_counter:04d}")
             chunk_counter += 1
 
-    print(f"Generating embeddings for {len(all_docs)} cleaned chunks...")
-    embeddings = embedder.encode(all_docs, show_progress_bar=True).tolist()
+    print(f"Generating Gemini embeddings for {len(all_docs)} cleaned chunks...")
+    embeddings = embed_texts(llm_client, all_docs)
 
-    # Insert in batches of 500
     for i in range(0, len(all_docs), 500):
         collection.add(
             ids=all_ids[i:i+500],
@@ -114,7 +109,7 @@ def run_ingestion():
             metadatas=all_metas[i:i+500]
         )
 
-    print(f"Done! Indexed {len(all_docs)} unique chunks into ChromaDB at {DB_DIR}.")
+    print(f"Done! Indexed {len(all_docs)} unique chunks into ChromaDB.")
 
 if __name__ == "__main__":
     run_ingestion()

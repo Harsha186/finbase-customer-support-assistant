@@ -1,18 +1,16 @@
 import os
 import chromadb
 from dotenv import load_dotenv
-from sentence_transformers import SentenceTransformer
 from google import genai
 from google.genai import types
 
 load_dotenv()
 
 DB_DIR = os.path.join(os.path.dirname(__file__), "..", "vector_store")
-SIMILARITY_THRESHOLD = 0.35
+SIMILARITY_THRESHOLD = 0.58
 
 class FinBaseRAG:
     def __init__(self):
-        self.embedder = SentenceTransformer("all-MiniLM-L6-v2")
         self.chroma_client = chromadb.PersistentClient(path=DB_DIR)
         self.collection = self.chroma_client.get_collection(name="finbase_kb")
         self.llm_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
@@ -32,7 +30,9 @@ class FinBaseRAG:
         return res.text.strip()
 
     def retrieve(self, query: str, top_k: int = 4):
-        query_vec = self.embedder.encode([query]).tolist()
+        emb_res = self.llm_client.models.embed_content(model="gemini-embedding-001", contents=[query])
+        query_vec = [emb_res.embeddings[0].values]
+
         results = self.collection.query(
             query_embeddings=query_vec,
             n_results=top_k,
