@@ -46,15 +46,15 @@ def extract_section_heading(chunk_text: str, default_section: str) -> str:
 
 def embed_texts(client: genai.Client, texts: list[str]) -> list[list[float]]:
     embeddings = []
-    batch_size = 25
+    batch_size = 90
     for i in range(0, len(texts), batch_size):
         batch = texts[i:i+batch_size]
         res = client.models.embed_content(model="gemini-embedding-001", contents=batch)
         embeddings.extend([e.values for e in res.embeddings])
         if i + batch_size < len(texts):
-            time.sleep(1.5)  # Stay safely within free-tier rate limits
+            print("Embedded 90 chunks. Waiting 65s for Gemini free-tier quota window reset...")
+            time.sleep(65)
     return embeddings
-
 def run_ingestion():
     print("Initializing Gemini embedding client...")
     llm_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
